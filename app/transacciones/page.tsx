@@ -5,13 +5,20 @@ import { supabase } from "@/lib/supabase";
 import { formatearFecha } from "@/lib/utils"; 
 import TransactionModal from "@/components/TransactionModal"; 
 import DeleteModal from "@/components/DeleteModal"; 
+import ImportModal from "@/components/ImportModal";
 import * as LucideIcons from "lucide-react"; 
-import { Search, Plus, Loader2, Trash2, Pencil, Filter, Calendar, Download, Wallet, ArrowRightLeft, Tag, MoreHorizontal } from "lucide-react"; 
+import { Search, Plus, Loader2, Trash2, Pencil, Filter, Calendar, Download, Wallet, ArrowRightLeft, Tag, UploadCloud } from "lucide-react"; 
+
+// 1. IMPORTAMOS LA MEMORIA GLOBAL
+import { useGlobal } from "@/context/GlobalContext"; 
 
 const PAGE_SIZE = 20;
 
 export default function Transacciones() {
   
+  // 2. EXTRAEMOS LOS DATOS GLOBALES
+  const { cuentas, categorias, loadingGlobal, refreshGlobalData } = useGlobal();
+
   // --- ESTADOS DE DATOS ---
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -42,6 +49,7 @@ export default function Transacciones() {
 
   // --- MODALES ---
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editingTx, setEditingTx] = useState<any>(null);
@@ -60,31 +68,20 @@ export default function Transacciones() {
     if (node) observer.current.observe(node);
   }, [loading, hasMore]);
 
-  // --- CARGA DE DATOS ---
+  // 3. CONVERTIMOS LOS DATOS GLOBALES EN MAPAS RÁPIDOS
   useEffect(() => {
-    async function fetchData() {
-      // Categorías
-      const { data: cats } = await supabase.from('categorias').select('*').order('nombre');
-      if (cats) {
-        setCategoriesList(cats);
-        const mapaCat: Record<string, any> = {};
-        cats.forEach(cat => {
-            mapaCat[cat.nombre] = { icon: cat.icono, color: cat.color };
-        });
-        setCategoriesMap(mapaCat);
-      }
-      // Cuentas
-      const { data: accs } = await supabase.from('cuentas').select('id, nombre');
-      if (accs) {
-        const mapaAcc: Record<number, string> = {};
-        accs.forEach(acc => {
-            mapaAcc[acc.id] = acc.nombre;
-        });
-        setAccountsMap(mapaAcc);
-      }
+    if (categorias.length > 0) {
+      setCategoriesList(categorias);
+      const mapaCat: Record<string, any> = {};
+      categorias.forEach(cat => { mapaCat[cat.nombre] = { icon: cat.icono, color: cat.color }; });
+      setCategoriesMap(mapaCat);
     }
-    fetchData();
-  }, []);
+    if (cuentas.length > 0) {
+      const mapaAcc: Record<number, string> = {};
+      cuentas.forEach(acc => { mapaAcc[acc.id] = acc.nombre; });
+      setAccountsMap(mapaAcc);
+    }
+  }, [categorias, cuentas]);
 
   useEffect(() => {
     setPage(0);
@@ -192,7 +189,6 @@ export default function Transacciones() {
 
   const handleEdit = (tx: any) => { setEditingTx(tx); setIsModalOpen(true); };
   
-  // 👇 AÑADE ESTA LÍNEA QUE FALTABA 👇
   const openDeleteModal = (id: number) => setDeleteId(id); 
   
   const confirmDelete = async () => {
@@ -227,7 +223,6 @@ export default function Transacciones() {
   };
 
   // --- AGRUPACIÓN POR FECHAS ---
-  // Esta función transforma la lista plana en grupos por día
   const groupedTransactions = transactions.reduce((groups, tx) => {
       const date = tx.fecha.split('T')[0];
       if (!groups[date]) groups[date] = [];
@@ -235,10 +230,26 @@ export default function Transacciones() {
       return groups;
   }, {});
 
+  if (loadingGlobal) {
+    return <div className="p-8 min-h-screen flex items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={40} /></div>;
+  }
+
   return (
     <div className="p-8 bg-slate-50 min-h-screen space-y-6 relative">
       
       {isModalOpen && <TransactionModal isOpen={isModalOpen} onClose={() => {setIsModalOpen(false); setEditingTx(null)}} onSuccess={() => {setPage(0); fetchTransactions(0); calculateTotal();}} transactionToEdit={editingTx} />}
+      {isImportModalOpen && (
+        <ImportModal 
+          isOpen={isImportModalOpen} 
+          onClose={() => setIsImportModalOpen(false)} 
+          onSuccess={() => {
+            setPage(0);
+            fetchTransactions(0);
+            calculateTotal();
+            refreshGlobalData(); // Recargamos estados globales por si acaso
+          }} 
+        />
+      )}
       <DeleteModal isOpen={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={confirmDelete} loading={deleting} />
 
       {/* HEADER */}
@@ -249,7 +260,6 @@ export default function Transacciones() {
         </div>
         
         <div className="flex gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
-             {/* TOTAL FLOTANTE */}
              <div className="hidden lg:flex items-center gap-2 bg-slate-100 text-slate-600 px-4 py-2.5 rounded-xl font-medium border border-slate-200 whitespace-nowrap">
                 <span className="text-xs uppercase font-bold tracking-wider">Total Selección:</span>
                 <span className={`font-bold ${totalFiltered >= 0 ? 'text-slate-800' : 'text-red-600'}`}>
@@ -259,7 +269,12 @@ export default function Transacciones() {
 
             <button onClick={handleExportCSV} disabled={exporting} className="flex items-center gap-2 bg-white text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl font-medium hover:bg-slate-50 transition-colors disabled:opacity-50 whitespace-nowrap">
                 {exporting ? <Loader2 className="animate-spin" size={18}/> : <Download size={18} />}
-                <span className="hidden sm:inline">CSV</span>
+                <span className="hidden sm:inline">Exportar</span>
+            </button>
+            
+            <button onClick={() => setIsImportModalOpen(true)} className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-xl font-medium hover:bg-black transition-colors shadow-sm shadow-slate-200 whitespace-nowrap">
+                <UploadCloud size={18} />
+                <span className="hidden sm:inline">Importar</span>
             </button>
 
             <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-medium hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200 active:scale-95 transform whitespace-nowrap">
@@ -300,7 +315,7 @@ export default function Transacciones() {
         </div>
       </div>
 
-      {/* LISTA AGRUPADA POR FECHAS (DISEÑO MEJORADO) */}
+      {/* LISTA AGRUPADA POR FECHAS */}
       <div className="space-y-6">
         {transactions.length === 0 && !loading ? (
            <div className="flex flex-col items-center justify-center h-64 text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200">
@@ -313,7 +328,6 @@ export default function Transacciones() {
               const group = groupedTransactions[dateKey];
               return (
                   <div key={dateKey} className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-                      {/* CABECERA DE FECHA */}
                       <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 ml-2 sticky top-0 bg-slate-50 py-2 z-10 w-fit">
                           {formatearFecha(dateKey)}
                       </h3>
@@ -330,7 +344,6 @@ export default function Transacciones() {
                               if (isTransfer) amountClass = 'text-blue-600'; 
                               else if (isIngreso) amountClass = 'text-emerald-600';
 
-                              // Referencia para scroll infinito (solo en el ultimo item del ultimo grupo)
                               const isLastGlobal = transactions[transactions.length - 1].id === tx.id;
 
                               return (
@@ -339,7 +352,6 @@ export default function Transacciones() {
                                     ref={isLastGlobal ? lastTransactionElementRef : null}
                                     className="p-4 hover:bg-slate-50 transition-colors group flex items-center justify-between gap-4"
                                 >
-                                    {/* IZQUIERDA: ICONO + DESCRIPCION */}
                                     <div className="flex items-center gap-4 flex-1 min-w-0">
                                         <div className={`w-10 h-10 md:w-12 md:h-12 rounded-full flex items-center justify-center flex-shrink-0 ${visuals.style}`}>
                                             <IconComponent size={20} strokeWidth={2.5} />
@@ -354,13 +366,11 @@ export default function Transacciones() {
                                         </div>
                                     </div>
 
-                                    {/* DERECHA: MONTO + ACCIONES */}
                                     <div className="flex items-center gap-4">
                                         <div className={`text-right font-bold text-sm md:text-base whitespace-nowrap ${amountClass}`}>
                                             {isIngreso ? '+' : ''}{Number(tx.monto).toFixed(2)} €
                                         </div>
                                         
-                                        {/* ACCIONES (Ocultas en movil hasta hover/click, o siempre visibles como dots) */}
                                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button onClick={() => handleEdit(tx)} className="p-2 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all">
                                                 <Pencil size={16} />

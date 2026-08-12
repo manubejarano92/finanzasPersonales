@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatearFecha } from "@/lib/utils"; 
-import { DollarSign, TrendingUp, TrendingDown, ShoppingBag, Car, Film, Utensils, Zap, Wallet, LucideIcon, Calendar, ArrowRightLeft } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, ShoppingBag, Car, Film, Utensils, Zap, Wallet, Calendar, ArrowRightLeft } from "lucide-react";
 import ExpenseChart from "@/components/ExpenseChart";
+import { useGlobal } from "@/context/GlobalContext"; // <--- 1. IMPORTAMOS EL ESTADO GLOBAL
 
 export default function Home() {
   
+  // 2. EXTRAEMOS LAS CUENTAS GLOBALES
+  const { cuentas, loadingGlobal } = useGlobal();
+
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
@@ -28,23 +32,26 @@ export default function Home() {
   const years = Array.from({length: 5}, (_, i) => currentYear - 2 + i);
 
   useEffect(() => {
-    calcularResumen();
-  }, [selectedMonth, selectedYear]);
+    if (!loadingGlobal) {
+      calcularResumen();
+    }
+  }, [selectedMonth, selectedYear, cuentas, loadingGlobal]);
 
   async function calcularResumen() {
     try {
       setLoading(true);
       
-      // 1. OBTENER CUENTAS PARA AISLAR "BBVA"
-      const { data: cuentasData } = await supabase.from('cuentas').select('*');
-      const cuentaBBVA = cuentasData?.find(c => c.nombre.toLowerCase().includes('bbva'));
+      // 3. AISLAMOS "BBVA" DESDE LA MEMORIA GLOBAL (Sin llamada extra a Supabase)
+      const cuentaBBVA = cuentas?.find(c => c.nombre.toLowerCase().includes('bbva'));
       const bbvaId = cuentaBBVA ? cuentaBBVA.id : null;
 
       if (cuentaBBVA) {
           setNombreCuentaBase(cuentaBBVA.nombre);
+      } else {
+          setNombreCuentaBase("Todas las cuentas");
       }
 
-      // 2. OBTENER TRANSACCIONES
+      // OBTENER TRANSACCIONES DEL PERIODO
       const { data, error } = await supabase
         .from('transacciones')
         .select('*')
@@ -88,7 +95,7 @@ export default function Home() {
 
             // 2. CÁLCULO MENSUAL ESTRICTO (BBVA)
             if (dateString.startsWith(prefijoMes)) {
-                txsDelMes.push(tx); // Mostramos solo transacciones de BBVA
+                txsDelMes.push(tx);
 
                 if (tipo === 'ingreso') {
                     mesIngresos += monto;
@@ -166,7 +173,7 @@ export default function Home() {
           </div>
           <div>
             <h2 className={`text-4xl font-bold ${balanceNegativoGlobal ? 'text-red-700' : ''}`}>
-                {loading ? "..." : `${resumen.saldoGlobal.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}
+                {loading || loadingGlobal ? "..." : `${resumen.saldoGlobal.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}
             </h2>
             <p className={`text-xs mt-1 font-medium ${balanceNegativoGlobal ? 'text-red-400' : 'text-blue-200'}`}>
                 Cuenta vinculada: {nombreCuentaBase}
@@ -179,7 +186,7 @@ export default function Home() {
             <span className="text-slate-500 font-medium">Ingresos de {meses[selectedMonth]}</span>
             <div className="p-2 bg-green-50 rounded-lg text-green-600"><TrendingUp size={20} /></div>
           </div>
-          <h2 className="text-3xl font-bold text-slate-800">{loading ? "..." : `${resumen.ingresosMes.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}</h2>
+          <h2 className="text-3xl font-bold text-slate-800">{loading || loadingGlobal ? "..." : `${resumen.ingresosMes.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}</h2>
           <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2 overflow-hidden"><div className="h-full bg-green-500 w-full opacity-50"></div></div>
         </div>
 
@@ -188,7 +195,7 @@ export default function Home() {
             <span className="text-slate-500 font-medium">Gastos de {meses[selectedMonth]}</span>
             <div className="p-2 bg-red-50 rounded-lg text-red-600"><TrendingDown size={20} /></div>
           </div>
-          <h2 className="text-3xl font-bold text-slate-800">{loading ? "..." : `${resumen.gastosMes.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}</h2>
+          <h2 className="text-3xl font-bold text-slate-800">{loading || loadingGlobal ? "..." : `${resumen.gastosMes.toLocaleString('es-ES', {minimumFractionDigits: 2})} €`}</h2>
           <p className={`text-xs mt-2 font-bold ${balanceNegativoMes ? 'text-red-500' : 'text-green-500'}`}>{balanceNegativoMes ? 'Gastando más de lo ingresado' : 'Ahorro positivo este mes'}</p>
         </div>
 
@@ -203,7 +210,7 @@ export default function Home() {
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 h-96 flex flex-col">
           <h3 className="text-lg font-bold text-slate-800 mb-6">Movimientos en BBVA</h3>
           <div className="flex-1 overflow-y-auto space-y-6 pr-2">
-            {loading ? <p className="text-center text-slate-400 mt-10">Calculando...</p> : resumen.recientes.length === 0 ? (
+            {loading || loadingGlobal ? <p className="text-center text-slate-400 mt-10">Calculando...</p> : resumen.recientes.length === 0 ? (
                <div className="flex flex-col items-center justify-center h-full text-slate-400"><Calendar size={40} className="mb-2 opacity-20" /><p className="text-sm">Sin movimientos</p></div>
             ) : (
               resumen.recientes.map((tx) => {
