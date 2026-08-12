@@ -368,25 +368,6 @@ export default function Ajustes() {
                             <div className={`w-4 h-4 bg-white rounded-full absolute top-1 transition-transform ${emailNotif ? 'left-7' : 'left-1'}`}></div>
                         </button>
                     </div>
-
-                    {/* Toggle Dark Mode */}
-                    <div className="flex items-center justify-between p-4 border border-slate-100 rounded-xl">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-slate-100 rounded-full text-slate-600">
-                                <Moon size={18} />
-                            </div>
-                            <div>
-                                <p className="font-medium text-slate-800">Modo Oscuro</p>
-                                <p className="text-xs text-slate-500">Cambia la apariencia de la aplicación.</p>
-                            </div>
-                        </div>
-                        <button 
-                            onClick={() => setPushNotif(!pushNotif)}
-                            className={`w-12 h-6 rounded-full transition-colors relative ${pushNotif ? 'bg-blue-600' : 'bg-slate-300'}`}
-                        >
-                            <div className={`w-4 h-4 bg-white rounded-full absolute top-1 transition-transform ${pushNotif ? 'left-7' : 'left-1'}`}></div>
-                        </button>
-                    </div>
                 </div>
             </div>
 

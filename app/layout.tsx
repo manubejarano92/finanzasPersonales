@@ -17,19 +17,20 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
-      <body className={inter.className}>
-        <div className="flex min-h-screen bg-slate-50">
-          
-          {/* 2. MENÚ LATERAL (FIJO A LA IZQUIERDA) */}
+      {/* 1. FLEX ROW: Pone el sidebar y el main uno al lado del otro */}
+      <body className={`${inter.className} bg-slate-50 flex h-screen overflow-hidden`}>
+        
+        {/* SIDEBAR: Ancho fijo */}
+        <aside className="w-64 hidden md:block border-r border-slate-200 bg-white flex-shrink-0">
           <Sidebar />
+        </aside>
 
-          {/* 3. CONTENIDO PRINCIPAL (A LA DERECHA) */}
-          {/* Añadimos margin-left (ml-64) para dejar hueco al menú */}
-          <main className="flex-1 ml-64">
-            {children}
-          </main>
-          
-        </div>
+        {/* MAIN: Ocupa todo el espacio restante (flex-1) */}
+        <main className="flex-1 overflow-y-auto relative">
+           {/* IMPORTANTE: Quitamos cualquier 'container' o 'mx-auto' de aquí si lo hubiera */}
+          {children}
+        </main>
+        
       </body>
     </html>
   );
