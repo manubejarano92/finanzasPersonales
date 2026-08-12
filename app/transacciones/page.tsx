@@ -6,7 +6,7 @@ import { formatearFecha } from "@/lib/utils";
 import TransactionModal from "@/components/TransactionModal"; 
 import DeleteModal from "@/components/DeleteModal"; 
 import * as LucideIcons from "lucide-react"; 
-import { Search, Plus, Loader2, Trash2, Pencil, Filter, Calendar } from "lucide-react";
+import { Search, Plus, Loader2, Trash2, Pencil, Filter, Calendar, Download } from "lucide-react"; // <--- Añadido Download
 
 const PAGE_SIZE = 20;
 
@@ -18,7 +18,10 @@ export default function Transacciones() {
   const [hasMore, setHasMore] = useState(true);
   const [page, setPage] = useState(0);
 
-  // --- NUEVO: DICCIONARIO DE CATEGORÍAS (Para iconos y colores) ---
+  // --- ESTADO DE EXPORTACIÓN ---
+  const [exporting, setExporting] = useState(false); // <--- Nuevo estado
+
+  // --- DICCIONARIO DE CATEGORÍAS ---
   const [categoriesMap, setCategoriesMap] = useState<Record<string, any>>({});
 
   // --- ESTADOS DE FILTROS ---
@@ -55,12 +58,11 @@ export default function Transacciones() {
     if (node) observer.current.observe(node);
   }, [loading, hasMore]);
 
-  // --- 1. CARGAR DICCIONARIO DE CATEGORÍAS AL INICIO ---
+  // --- 1. CARGAR DICCIONARIO DE CATEGORÍAS ---
   useEffect(() => {
     async function fetchCats() {
       const { data } = await supabase.from('categorias').select('*');
       if (data) {
-        // Convertimos el array en un objeto para buscar rápido: { "Comida": { icon: "Utensils", color: "orange" } }
         const mapa: Record<string, any> = {};
         data.forEach(cat => {
             mapa[cat.nombre] = { icon: cat.icono, color: cat.color };
@@ -92,14 +94,12 @@ export default function Transacciones() {
       const from = pageToLoad * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
 
-      // Consulta SIMPLE (Sin JOIN complejo que rompe)
       let query = supabase
         .from('transacciones')
         .select('*') 
         .order('fecha', { ascending: false })
         .range(from, to);
 
-      // Filtros
       if (searchTerm) {
         query = query.or(`descripcion.ilike.%${searchTerm}%,categoria.ilike.%${searchTerm}%`);
       }
@@ -126,6 +126,57 @@ export default function Transacciones() {
       setLoading(false);
     }
   }
+
+  // --- NUEVA FUNCIÓN: EXPORTAR A CSV ---
+  const handleExportCSV = async () => {
+    try {
+      setExporting(true);
+      
+      // Pedimos TODAS las transacciones (sin paginación) para el backup
+      // Nota: Podríamos aplicar los mismos filtros de arriba si quisieras exportar solo lo que ves,
+      // pero por seguridad solemos exportar TODO el historial.
+      const { data, error } = await supabase
+        .from('transacciones')
+        .select('*')
+        .order('fecha', { ascending: false });
+
+      if (error || !data) throw new Error("Error al obtener datos");
+
+      const headers = ["ID", "Fecha", "Descripción", "Categoría", "Monto", "Tipo"];
+      
+      const csvRows = [
+        headers.join(","), 
+        ...data.map(row => {
+            const cleanDesc = `"${row.descripcion?.replace(/"/g, '""') || ''}"`;
+            const cleanCat = `"${row.categoria || ''}"`;
+            return [
+                row.id,
+                row.fecha,
+                cleanDesc,
+                cleanCat,
+                row.monto,
+                row.tipo
+            ].join(",");
+        })
+      ];
+
+      const csvString = csvRows.join("\n");
+      const blob = new Blob([csvString], { type: "text/csv" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.setAttribute("hidden", "");
+      a.setAttribute("href", url);
+      a.setAttribute("download", `transacciones_${new Date().toISOString().split('T')[0]}.csv`);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+    } catch (error) {
+      alert("Hubo un error al exportar.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // --- GESTIÓN DE MODALES ---
   const handleEdit = (tx: any) => {
@@ -155,11 +206,8 @@ export default function Transacciones() {
     }
   };
 
-  // --- HELPER PARA ESTILOS (Usando el mapa local) ---
   const getCategoryVisuals = (catName: string) => {
-    // Buscamos en nuestro diccionario descargado
     const catData = categoriesMap[catName];
-    
     let IconName = "Tag";
     let colorName = "gray";
 
@@ -181,13 +229,11 @@ export default function Transacciones() {
         amber: "bg-amber-100 text-amber-600",
         indigo: "bg-indigo-100 text-indigo-600",
         pink: "bg-pink-100 text-pink-600",
+        slate: "bg-slate-100 text-slate-600",
         gray: "bg-slate-100 text-slate-600",
     };
 
-    return { 
-        icon: IconComponent, 
-        style: colors[colorName] || colors.gray 
-    };
+    return { icon: IconComponent, style: colors[colorName] || colors.gray };
   };
 
   return (
@@ -207,17 +253,35 @@ export default function Transacciones() {
 
       <DeleteModal isOpen={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={confirmDelete} loading={deleting} />
 
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800">Transacciones</h1>
           <p className="text-slate-500">
             Mostrando {transactions.length} movimientos
           </p>
         </div>
-        <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-medium hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200 active:scale-95 transform">
-          <Plus size={20} />
-          Nuevo Movimiento
-        </button>
+        
+        <div className="flex gap-3">
+            {/* BOTÓN EXPORTAR */}
+            <button 
+                onClick={handleExportCSV}
+                disabled={exporting}
+                className="flex items-center gap-2 bg-white text-slate-700 border border-slate-200 px-4 py-2.5 rounded-xl font-medium hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
+                {exporting ? <Loader2 className="animate-spin" size={18}/> : <Download size={18} />}
+                <span className="hidden sm:inline">Exportar CSV</span>
+            </button>
+
+            {/* BOTÓN NUEVO */}
+            <button 
+                onClick={() => setIsModalOpen(true)} 
+                className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-medium hover:bg-blue-700 transition-colors shadow-sm shadow-blue-200 active:scale-95 transform"
+            >
+                <Plus size={20} />
+                <span className="hidden sm:inline">Nuevo</span>
+                <span className="sm:hidden">Crear</span>
+            </button>
+        </div>
       </div>
 
       {/* --- BARRA DE FILTROS --- */}

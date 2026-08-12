@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ArrowLeftRight, PiggyBank, BarChart3, Settings } from "lucide-react";
+import { LayoutDashboard, ArrowLeftRight, RefreshCw, PiggyBank, BarChart3, Settings } from "lucide-react";
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -11,6 +11,7 @@ export default function Sidebar() {
   const menuItems = [
     { name: "Inicio", href: "/", icon: LayoutDashboard },
     { name: "Transacciones", href: "/transacciones", icon: ArrowLeftRight },
+    { name: "Suscripciones", href: "/suscripciones", icon: RefreshCw },
     { name: "Presupuesto", href: "/presupuesto", icon: PiggyBank },
     { name: "Reportes", href: "/reportes", icon: BarChart3 },
     { name: "Ajustes", href: "/ajustes", icon: Settings }, 
