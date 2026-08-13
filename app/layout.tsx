@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import Sidebar from "@/components/Sidebar";
-import { GlobalProvider } from "@/context/GlobalContext"; // <--- 1. IMPORTAMOS EL CONTEXTO
+import { GlobalProvider } from "@/context/GlobalContext";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -18,21 +17,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es">
-      <body className={`${inter.className} bg-slate-50 flex h-screen overflow-hidden`}>
-        
-        {/* 2. ENVOLVEMOS LA APLICACIÓN */}
+      <body className={inter.className}>
         <GlobalProvider>
-            
-          <aside className="w-64 hidden md:block border-r border-slate-200 bg-white flex-shrink-0">
-            <Sidebar />
-          </aside>
-
-          <main className="flex-1 overflow-y-auto relative">
-            {children}
-          </main>
-          
+          {children}
         </GlobalProvider>
-        
       </body>
     </html>
   );
